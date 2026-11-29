@@ -25,19 +25,17 @@ Dabish’s Apache-2.0 Green14 proofs, revision 013a0f04de0057d2bd1034c7cc4caf10a
 of https://github.com/DomTheDeveloper/formal-conjectures. Credit: @Deldor14. -/
 
 open Set
-open scoped Classical
-
 namespace Green14
 
 /-- Project a Hales-Jewett line to the sums of its coordinates. Each moving
 coordinate contributes one to the common positive difference. -/
-theorem mixedMonoAPGuaranteeSet_nonempty (k r : ℕ) (_hk : 1 ≤ k) (_hr : 1 ≤ r) :
+theorem mixedMonoAPGuaranteeSet_nonempty (k r : ℕ) :
     (mixedMonoAPGuaranteeSet k r).Nonempty := by
   classical
   let m := max k r
   obtain ⟨ι,instι,hι⟩ :=
     Combinatorics.Line.exists_mono_in_high_dimension (Fin m) (Fin 2)
-  let _ : Fintype ι := instι
+  letI := instι
   let N := Fintype.card ι*(m-1)+1
   let wordPoint (v : ι → Fin m) : Icc 1 N :=
     ⟨1+∑ i, (v i : ℕ), by
@@ -46,11 +44,11 @@ theorem mixedMonoAPGuaranteeSet_nonempty (k r : ℕ) (_hk : 1 ≤ k) (_hr : 1 �
       rw [show (∑ _i : ι, (m-1)) = Fintype.card ι*(m-1) by simp] at bound
       dsimp [N]
       constructor <;> omega⟩
-  refine ⟨N,?_⟩
+  use N
   intro coloring
   obtain ⟨line,color,mono⟩ := hι (fun v => coloring (wordPoint v))
-  let d : ℕ := ∑ i, if line.idxFun i=none then 1 else 0
-  let b : ℕ := ∑ i, ((line.idxFun i).map Fin.val).getD 0
+  let d := ∑ i, if line.idxFun i=none then 1 else 0
+  let b := ∑ i, ((line.idxFun i).map Fin.val).getD 0
   have pos : 0<d := by
     obtain ⟨i,hi⟩ := line.proper
     exact Finset.sum_pos' (fun _ _ => Nat.zero_le _) ⟨i,Finset.mem_univ _,by simp [hi]⟩
@@ -97,29 +95,27 @@ end Green14
 
 /- Intersect shifted color masks to check all starts with a common difference.
 Every shorter interval inherits the same certificate. -/
-open Set
-open scoped Classical
 
 namespace Green14.FunctionCertificateBridge
 
 /-- Bit i of starts m d j records that i through i+j*d all belong to m. -/
-private def starts (m d : Nat) : Nat → Nat
+def starts (m d : Nat) : Nat → Nat
   | 0 => m
   | j+1 => starts m d j &&& (m >>> ((j+1)*d))
 
-private theorem start_bit {m d a j : Nat}
+theorem start_bit {m d a j : Nat}
     (h : ∀ i ≤ j, m.testBit (a + i*d) = true) :
     (starts m d j).testBit a = true := by
   induction j with
   | zero => simpa [starts] using h 0 le_rfl
   | succ j ih =>
     simp only [starts, Nat.testBit_and, Nat.testBit_shiftRight, Bool.and_eq_true]
-    exact ⟨ih fun i hi => h i (Nat.le_succ_of_le hi), by simpa [Nat.add_comm] using h (j+1) le_rfl⟩
+    exact ⟨ih fun i hi => h i (by omega), by simpa [Nat.add_comm] using h (j+1) le_rfl⟩
 
-private def clear (N k m : Nat) : Bool :=
+def clear (N k m : Nat) : Bool :=
   (List.range ((N-1)/(k-1))).all fun d => starts m (d+1) (k-1) == 0
 
-private lemma clear_prefix {M N k mask : Nat} (bound : M ≤ N) (h : clear N k mask=true) :
+lemma clear_prefix {M N k mask : Nat} (bound : M ≤ N) (h : clear N k mask=true) :
     clear M k mask=true := by
   apply List.all_eq_true.mpr
   intro d hd
@@ -127,7 +123,7 @@ private lemma clear_prefix {M N k mask : Nat} (bound : M ≤ N) (h : clear N k m
   apply List.mem_range.mpr
   exact (List.mem_range.mp hd).trans_le (Nat.div_le_div_right (Nat.sub_le_sub_right bound 1))
 
-private lemma mismatch {N k m : Nat} (hk : 2 ≤ k) (hc : clear N k m = true)
+lemma mismatch {N k m : Nat} (hk : 2 ≤ k) (hc : clear N k m = true)
     {a d : Nat} (hd : 0 < d) (he : a + (k-1)*d < N) :
     ∃ i < k, m.testBit (a+i*d) = false := by
   by_contra! h
@@ -144,14 +140,12 @@ def boolColor : Bool → Fin 2
   | false => 0
   | true => 1
 
-lemma boolColor_injective : Function.Injective boolColor := by
-  intro x y h
-  cases x <;> cases y <;> simp_all [boolColor]
+lemma boolColor_injective : Function.Injective boolColor := by decide
 
 def certificateColoring (N : Nat) (coloring : Nat → Bool) : Icc 1 N → Fin 2 :=
   fun x => boolColor (coloring (x.1 - 1))
 
-private lemma excludes_progression
+lemma excludes_progression
     {N k mask : Nat} {coloring : Nat → Bool} {color : Bool}
     (hk : 2 ≤ k) (hcheck : clear N k mask = true)
     (hmask : ∀ i < N, coloring i = color → mask.testBit i = true) :
@@ -191,10 +185,8 @@ private lemma excludes_progression
   have hxindex : x.1 - 1 = start - 1 + i * step := by
     have hxval : x.1 = start + i * step := hx
     omega
-  have hcolor := hmono x hxs
-  have hbool : coloring (start - 1 + i * step) = color := by
-    apply boolColor_injective
-    simpa [certificateColoring, hxindex] using hcolor
+  have hbool : coloring (start - 1 + i * step) = color :=
+    boolColor_injective (by simpa [certificateColoring, hxindex] using hmono x hxs)
   have hbound := Nat.mul_le_mul_right step (show i ≤ k-1 by omega)
   have ht := hmask _ (by omega) hbool
   simp_all
@@ -203,15 +195,15 @@ end Green14.FunctionCertificateBridge
 
 namespace OMA.GreenCertificate
 
-private def red : Nat := 0x40050a00020400302080688000100005800402028800010000080040344000080160c002510000200003000802814000100
-private def blue : Nat := (2^415-1) ^^^ red
-private def coloring (i : Nat) : Bool := !(red.testBit i)
+def red : Nat := 0x40050a00020400302080688000100005800402028800010000080040344000080160c002510000200003000802814000100
+def blue : Nat := (2^415-1) ^^^ red
+def coloring (i : Nat) : Bool := !(red.testBit i)
 
 end OMA.GreenCertificate
 
 open Green14.FunctionCertificateBridge OMA.GreenCertificate in
 theorem OMA.solution : type_of% @Green14.W_3_21_lower := by
-  apply le_csInf (Green14.mixedMonoAPGuaranteeSet_nonempty 3 21 (by decide) (by decide))
+  apply le_csInf (Green14.mixedMonoAPGuaranteeSet_nonempty 3 21)
   intro M hM
   by_contra! h
   have bound : M ≤ 415 := by omega
@@ -223,7 +215,6 @@ theorem OMA.solution : type_of% @Green14.W_3_21_lower := by
   · apply excludes_progression (k:=21) (color:=true) (mask:=blue) (by decide)
       (clear_prefix bound (by decide +kernel)) ?_ hb
     intro i hi hc
-    have hmax : i < 415 := hi.trans_le bound
-    change (((2^415-1:Nat) ^^^ red).testBit i)=true
-    rw [Nat.testBit_xor,Nat.testBit_two_pow_sub_one,decide_eq_true hmax]
+    dsimp [blue]
+    rw [Nat.testBit_xor,Nat.testBit_two_pow_sub_one,decide_eq_true (hi.trans_le bound)]
     simpa [coloring] using hc
